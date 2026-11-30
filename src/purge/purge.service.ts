@@ -46,6 +46,9 @@ export class PurgeService {
     const plan = await this.plan(entity, id);
     const candidates = opts.deleteMedia ? await this.exclusiveMedia(plan.mediaIds, entity, id) : [];
     await plan.remove();
+    this.logger.log(`Deleted ${entity} “${plan.label}” (${id}) permanently`);
+    // Refresh caches and the public site immediately — storage cleanup below can take a while.
+    await this.refreshSite(entity, plan);
     await this.audit.record({ action: `${entity}.deleted_permanently`, entityType: entity, entityId: id, before: { label: plan.label, related: plan.related, mediaIds: plan.mediaIds } });
     // After the record is gone its media are unreferenced; MediaService re-checks usage before deleting.
     const mediaDeleted: string[] = [];
@@ -59,9 +62,17 @@ export class PurgeService {
         this.logger.warn(`Kept media ${mid} after deleting ${entity} ${id}: ${(e as Error).message}`);
       }
     }
-    await this.events.changed({ domain: plan.domain, wasPublic: true, isPublic: false, slug: plan.slug });
-    if (entity === 'mission' || entity === 'celestial-body') await this.events.invalidateAll();
+    if (mediaDeleted.length) await this.refreshSite(entity, plan);
     return { deleted: true, entity, id, label: plan.label, related: plan.related, mediaDeleted: mediaDeleted.length, mediaKept };
+  }
+
+  private async refreshSite(entity: PurgeEntity, plan: Plan) {
+    try {
+      await this.events.changed({ domain: plan.domain, wasPublic: true, isPublic: false, slug: plan.slug });
+      if (entity === 'mission' || entity === 'celestial-body') await this.events.invalidateAll();
+    } catch (e) {
+      this.logger.error(`Could not refresh the public site after deleting ${entity}: ${(e as Error).message}`);
+    }
   }
 
   /** Media from the list that are not used anywhere except by this record. */
