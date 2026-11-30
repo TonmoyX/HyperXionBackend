@@ -1,0 +1,847 @@
+// HyperXion database schema — PostgreSQL is the platform's source of truth.
+// Standards: UUID PKs, UTC timestamps, explicit units, archive-over-delete,
+// quiz answer keys private to the backend. CHECK constraints, partial unique
+// indexes and the append-only audit trigger live in the SQL migrations.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [citext]
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum AccountStatus {
+  active
+  disabled
+
+  @@map("account_status")
+}
+
+enum AccountType {
+  admin
+  member
+
+  @@map("account_type")
+}
+
+enum ContentStatus {
+  draft
+  published
+  archived
+
+  @@map("content_status")
+}
+
+enum BodyType {
+  star
+  planet
+  dwarf_planet
+  moon
+  black_hole
+  comet
+  galaxy
+  other
+
+  @@map("body_type")
+}
+
+enum MissionStatus {
+  planned
+  in_progress
+  on_hold
+  completed
+  cancelled
+
+  @@map("mission_status")
+}
+
+enum MissionType {
+  real_world
+  historical
+  conceptual
+  research_plan
+  proposed
+
+  @@map("mission_type")
+}
+
+enum SpacecraftType {
+  probe
+  orbiter
+  lander
+  rover
+  space_telescope
+  space_station
+  crewed_capsule
+  other
+
+  @@map("spacecraft_type")
+}
+
+enum SpacecraftStatus {
+  planned
+  active
+  completed
+  retired
+  lost
+
+  @@map("spacecraft_status")
+}
+
+enum RoadmapStatus {
+  planned
+  in_progress
+  completed
+  on_hold
+
+  @@map("roadmap_status")
+}
+
+enum MediaStatus {
+  pending
+  processing
+  ready
+  failed
+  archived
+
+  @@map("media_status")
+}
+
+enum MediaKind {
+  image
+  video
+  document
+
+  @@map("media_kind")
+}
+
+enum MediaRole {
+  cover
+  thumbnail
+  gallery
+
+  @@map("media_role")
+}
+
+enum UpdateType {
+  progress
+  announcement
+  milestone
+  media
+  other
+
+  @@map("update_type")
+}
+
+enum QuizQuestionType {
+  single_choice
+  multiple_select
+  true_false
+
+  @@map("quiz_question_type")
+}
+
+enum QuizDifficulty {
+  beginner
+  intermediate
+  advanced
+
+  @@map("quiz_difficulty")
+}
+
+enum AttemptStatus {
+  in_progress
+  submitted
+  expired
+  abandoned
+
+  @@map("attempt_status")
+}
+
+enum ArticleKind {
+  article
+  discovery
+  educational
+
+  @@map("article_kind")
+}
+
+enum NavLocation {
+  header
+  footer
+
+  @@map("nav_location")
+}
+
+// ─────────────────────── Authentication ────────────────────────
+
+model User {
+  id               String        @id @default(uuid()) @db.Uuid
+  email            String        @unique @db.Citext
+  displayName      String        @map("display_name")
+  passwordHash     String        @map("password_hash")
+  accountType      AccountType   @default(admin) @map("account_type")
+  status           AccountStatus @default(active)
+  mfaEnabled       Boolean       @default(false) @map("mfa_enabled")
+  mfaSecretEnc     String?       @map("mfa_secret_enc")
+  mfaPendingEnc    String?       @map("mfa_pending_enc")
+  failedLoginCount Int           @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?     @map("locked_until") @db.Timestamptz(3)
+  passwordChangedAt DateTime?    @map("password_changed_at") @db.Timestamptz(3)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastLoginAt      DateTime?     @map("last_login_at") @db.Timestamptz(3)
+
+  roles          UserRole[]
+  sessions       AdminSession[]
+  auditLogs      AuditLog[]
+  mediaUploads   MediaAsset[]
+  missionUpdates MissionUpdate[]
+  articles       Article[]
+  quizAttempts   QuizAttempt[]
+  documents      Document[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String           @unique
+  description String?
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id            String           @id @default(uuid()) @db.Uuid
+  permissionKey String           @unique @map("permission_key")
+  description   String?
+  roles         RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId String @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model AdminSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  mfaVerified Boolean   @default(false) @map("mfa_verified")
+  ipHash      String?   @map("ip_hash")
+  userAgent   String?   @map("user_agent")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("admin_sessions")
+}
+
+// ──────────────────────────── Media ────────────────────────────
+
+model MediaAsset {
+  id               String      @id @default(uuid()) @db.Uuid
+  uploadedBy       String?     @map("uploaded_by") @db.Uuid
+  provider         String
+  bucket           String
+  objectKey        String      @unique @map("object_key")
+  kind             MediaKind   @default(image)
+  originalFilename String      @map("original_filename")
+  mimeType         String      @map("mime_type")
+  byteSize         BigInt      @map("byte_size")
+  width            Int?
+  height           Int?
+  checksumSha256   String?     @map("checksum_sha256")
+  variants         Json?
+  status           MediaStatus @default(pending)
+  failureReason    String?     @map("failure_reason")
+  altText          String?     @map("alt_text")
+  caption          String?
+  credit           String?
+  license          String?
+  sourceUrl        String?     @map("source_url")
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  uploader        User?           @relation(fields: [uploadedBy], references: [id], onDelete: SetNull)
+  bodyMedia       BodyMedia[]
+  missionMedia    MissionMedia[]
+  spacecraftMedia SpacecraftMedia[]
+  documentFiles   Document[]      @relation("DocumentFile")
+  documentCovers  Document[]      @relation("DocumentCover")
+  questions       Question[]
+  answerOptions   AnswerOption[]
+  articleCovers   Article[]
+
+  @@index([status, createdAt])
+  @@index([kind])
+  @@map("media_assets")
+}
+
+model BodyMedia {
+  id           String     @id @default(uuid()) @db.Uuid
+  bodyId       String     @map("body_id") @db.Uuid
+  mediaAssetId String     @map("media_asset_id") @db.Uuid
+  role         MediaRole  @default(gallery)
+  altText      String?    @map("alt_text")
+  caption      String?
+  credit       String?
+  sortOrder    Int        @default(0) @map("sort_order")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  body         CelestialBody @relation(fields: [bodyId], references: [id], onDelete: Cascade)
+  mediaAsset   MediaAsset    @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@index([bodyId, role, sortOrder])
+  @@map("body_media")
+}
+
+model MissionMedia {
+  id           String     @id @default(uuid()) @db.Uuid
+  missionId    String     @map("mission_id") @db.Uuid
+  mediaAssetId String     @map("media_asset_id") @db.Uuid
+  role         MediaRole  @default(gallery)
+  sortOrder    Int        @default(0) @map("sort_order")
+  caption      String?
+  mission      Mission    @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@index([missionId, role, sortOrder])
+  @@map("mission_media")
+}
+
+// ───────────────────────── Solar System ─────────────────────────
+
+model CelestialBody {
+  id                       String        @id @default(uuid()) @db.Uuid
+  parentBodyId             String?       @map("parent_body_id") @db.Uuid
+  slug                     String        @unique
+  name                     String
+  bodyType                 BodyType      @map("body_type")
+  shortDescription         String?       @map("short_description")
+  descriptionMd            String?       @map("description_md")
+  diameterKm               Decimal?      @map("diameter_km") @db.Decimal(20, 3)
+  massKg                   Decimal?      @map("mass_kg") @db.Decimal(65, 3)
+  meanDistanceFromSunKm    Decimal?      @map("mean_distance_from_sun_km") @db.Decimal(24, 3)
+  meanDistanceFromParentKm Decimal?      @map("mean_distance_from_parent_km") @db.Decimal(24, 3)
+  orbitalPeriodDays        Decimal?      @map("orbital_period_days") @db.Decimal(20, 4)
+  rotationPeriodHours      Decimal?      @map("rotation_period_hours") @db.Decimal(20, 4)
+  gravityMS2               Decimal?      @map("gravity_m_s2") @db.Decimal(12, 4)
+  meanTemperatureC         Decimal?      @map("mean_temperature_c") @db.Decimal(10, 2)
+  numberOfMoons            Int?          @map("number_of_moons")
+  isSolarSystem            Boolean       @default(true) @map("is_solar_system")
+  distanceFromEarthLy      Decimal?      @map("distance_from_earth_ly") @db.Decimal(24, 4)
+  diameterLy               Decimal?      @map("diameter_ly") @db.Decimal(20, 2)
+  classification           String?
+  constellation            String?
+  spectralType             String?       @map("spectral_type")
+  atmosphereSummary        String?       @map("atmosphere_summary")
+  compositionSummary       String?       @map("composition_summary")
+  discoveryInformation     String?       @map("discovery_information")
+  interestingFacts         Json?         @map("interesting_facts")
+  scientificSources        Json?         @map("scientific_sources")
+  seoTitle                 String?       @map("seo_title")
+  seoDescription           String?       @map("seo_description")
+  status                   ContentStatus @default(draft)
+  isFeatured               Boolean       @default(false) @map("is_featured")
+  sortOrder                Int           @default(0) @map("sort_order")
+  publishedAt              DateTime?     @map("published_at") @db.Timestamptz(3)
+  createdBy                String?       @map("created_by") @db.Uuid
+  updatedBy                String?       @map("updated_by") @db.Uuid
+  createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  parent   CelestialBody?  @relation("BodyHierarchy", fields: [parentBodyId], references: [id], onDelete: SetNull)
+  children CelestialBody[] @relation("BodyHierarchy")
+  media    BodyMedia[]
+
+  @@index([bodyType, isSolarSystem])
+  @@index([parentBodyId])
+  @@index([status, sortOrder])
+  @@map("celestial_bodies")
+}
+
+// ─────────────────────────── Missions ───────────────────────────
+
+model Mission {
+  id                   String        @id @default(uuid()) @db.Uuid
+  missionCode          String        @unique @map("mission_code")
+  slug                 String        @unique
+  title                String
+  missionType          MissionType   @default(conceptual) @map("mission_type")
+  organization         String?
+  category             String?
+  destination          String?
+  summary              String?
+  descriptionMd        String?       @map("description_md")
+  objectives           Json?
+  operationalStatus    MissionStatus @default(planned) @map("operational_status")
+  publishingStatus     ContentStatus @default(draft) @map("publishing_status")
+  progressPercent      Int           @default(0) @map("progress_percent")
+  plannedStartDate     DateTime?     @map("planned_start_date") @db.Date
+  launchDate           DateTime?     @map("launch_date") @db.Date
+  targetCompletionDate DateTime?     @map("target_completion_date") @db.Date
+  completionDate       DateTime?     @map("completion_date") @db.Date
+  seoTitle             String?       @map("seo_title")
+  seoDescription       String?       @map("seo_description")
+  isFeatured           Boolean       @default(false) @map("is_featured")
+  sortOrder            Int           @default(0) @map("sort_order")
+  publishedAt          DateTime?     @map("published_at") @db.Timestamptz(3)
+  createdBy            String?       @map("created_by") @db.Uuid
+  updatedBy            String?       @map("updated_by") @db.Uuid
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  updates    MissionUpdate[]
+  roadmap    RoadmapItem[]
+  milestones MissionMilestone[]
+  media      MissionMedia[]
+  spacecraft Spacecraft[]
+
+  @@index([publishingStatus, sortOrder])
+  @@index([operationalStatus])
+  @@map("missions")
+}
+
+model MissionUpdate {
+  id          String        @id @default(uuid()) @db.Uuid
+  missionId   String        @map("mission_id") @db.Uuid
+  title       String
+  summary     String?
+  contentMd   String?       @map("content_md")
+  updateType  UpdateType    @default(progress) @map("update_type")
+  status      ContentStatus @default(draft)
+  eventDate   DateTime?     @map("event_date") @db.Date
+  publishedAt DateTime?     @map("published_at") @db.Timestamptz(3)
+  authorId    String?       @map("author_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  mission     Mission       @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  author      User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([missionId, status, eventDate])
+  @@index([status, publishedAt])
+  @@map("mission_updates")
+}
+
+model RoadmapItem {
+  id               String        @id @default(uuid()) @db.Uuid
+  missionId        String        @map("mission_id") @db.Uuid
+  title            String
+  descriptionMd    String?       @map("description_md")
+  status           RoadmapStatus @default(planned)
+  progressPercent  Int           @default(0) @map("progress_percent")
+  plannedStartDate DateTime?     @map("planned_start_date") @db.Date
+  targetDate       DateTime?     @map("target_date") @db.Date
+  completedAt      DateTime?     @map("completed_at") @db.Timestamptz(3)
+  isPublic         Boolean       @default(true) @map("is_public")
+  sortOrder        Int           @default(0) @map("sort_order")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  mission          Mission       @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@index([missionId, sortOrder])
+  @@map("roadmap_items")
+}
+
+model MissionMilestone {
+  id          String        @id @default(uuid()) @db.Uuid
+  missionId   String        @map("mission_id") @db.Uuid
+  title       String
+  description String?
+  status      RoadmapStatus @default(planned)
+  targetDate  DateTime?     @map("target_date") @db.Date
+  completedAt DateTime?     @map("completed_at") @db.Timestamptz(3)
+  sortOrder   Int           @default(0) @map("sort_order")
+  isPublic    Boolean       @default(true) @map("is_public")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  mission     Mission       @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@index([missionId, sortOrder])
+  @@map("mission_milestones")
+}
+
+// ────────────────────────── Spacecraft ──────────────────────────
+
+model Spacecraft {
+  id                String           @id @default(uuid()) @db.Uuid
+  slug              String           @unique
+  name              String
+  spacecraftType    SpacecraftType   @default(probe) @map("spacecraft_type")
+  operator          String?
+  missionStatus     SpacecraftStatus @default(active) @map("mission_status")
+  missionId         String?          @map("mission_id") @db.Uuid
+  destination       String?
+  shortDescription  String?          @map("short_description")
+  descriptionMd     String?          @map("description_md")
+  launchDate        DateTime?        @map("launch_date") @db.Date
+  endDate           DateTime?        @map("end_date") @db.Date
+  launchVehicle     String?          @map("launch_vehicle")
+  massKg            Decimal?         @map("mass_kg") @db.Decimal(14, 2)
+  powerSource       String?          @map("power_source")
+  specs             Json?
+  interestingFacts  Json?            @map("interesting_facts")
+  scientificSources Json?            @map("scientific_sources")
+  seoTitle          String?          @map("seo_title")
+  seoDescription    String?          @map("seo_description")
+  status            ContentStatus    @default(draft)
+  isFeatured        Boolean          @default(false) @map("is_featured")
+  sortOrder         Int              @default(0) @map("sort_order")
+  publishedAt       DateTime?        @map("published_at") @db.Timestamptz(3)
+  createdBy         String?          @map("created_by") @db.Uuid
+  updatedBy         String?          @map("updated_by") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  mission           Mission?         @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  media             SpacecraftMedia[]
+
+  @@index([status, sortOrder])
+  @@index([spacecraftType])
+  @@map("spacecraft")
+}
+
+model SpacecraftMedia {
+  id           String     @id @default(uuid()) @db.Uuid
+  spacecraftId String     @map("spacecraft_id") @db.Uuid
+  mediaAssetId String     @map("media_asset_id") @db.Uuid
+  role         MediaRole  @default(gallery)
+  sortOrder    Int        @default(0) @map("sort_order")
+  caption      String?
+  spacecraft   Spacecraft @relation(fields: [spacecraftId], references: [id], onDelete: Cascade)
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@index([spacecraftId, role, sortOrder])
+  @@map("spacecraft_media")
+}
+
+// ───────────────────────────── Quiz ─────────────────────────────
+
+model QuizCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  quizzes     Quiz[]
+
+  @@map("quiz_categories")
+}
+
+model Quiz {
+  id                  String         @id @default(uuid()) @db.Uuid
+  categoryId          String?        @map("category_id") @db.Uuid
+  slug                String         @unique
+  title               String
+  summary             String?
+  descriptionMd       String?        @map("description_md")
+  difficulty          QuizDifficulty @default(beginner)
+  status              ContentStatus  @default(draft)
+  timeLimitSeconds    Int?           @map("time_limit_seconds")
+  passingPercentage   Int            @default(60) @map("passing_percentage")
+  maxAttemptsPerUser  Int?           @map("max_attempts_per_user")
+  shuffleQuestions    Boolean        @default(false) @map("shuffle_questions")
+  shuffleOptions      Boolean        @default(false) @map("shuffle_options")
+  showExplanations    Boolean        @default(true) @map("show_explanations")
+  availableFrom       DateTime?      @map("available_from") @db.Timestamptz(3)
+  availableUntil      DateTime?      @map("available_until") @db.Timestamptz(3)
+  publishedAt         DateTime?      @map("published_at") @db.Timestamptz(3)
+  createdBy           String?        @map("created_by") @db.Uuid
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  category            QuizCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  questions           Question[]
+  attempts            QuizAttempt[]
+
+  @@index([status, publishedAt])
+  @@index([categoryId])
+  @@map("quizzes")
+}
+
+model Question {
+  id             String           @id @default(uuid()) @db.Uuid
+  quizId         String           @map("quiz_id") @db.Uuid
+  questionTextMd String           @map("question_text_md")
+  questionType   QuizQuestionType @default(single_choice) @map("question_type")
+  explanationMd  String?          @map("explanation_md")
+  points         Int              @default(1)
+  mediaAssetId   String?          @map("media_asset_id") @db.Uuid
+  sortOrder      Int              @default(0) @map("sort_order")
+  isRequired     Boolean          @default(true) @map("is_required")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  quiz           Quiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  mediaAsset     MediaAsset?      @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  options        AnswerOption[]
+  attemptQuestions QuizAttemptQuestion[]
+
+  @@index([quizId, sortOrder])
+  @@map("questions")
+}
+
+model AnswerOption {
+  id           String      @id @default(uuid()) @db.Uuid
+  questionId   String      @map("question_id") @db.Uuid
+  optionText   String      @map("option_text")
+  isCorrect    Boolean     @default(false) @map("is_correct")
+  mediaAssetId String?     @map("media_asset_id") @db.Uuid
+  sortOrder    Int         @default(0) @map("sort_order")
+  question     Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  mediaAsset   MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  selections   QuizAttemptAnswerOption[]
+
+  @@index([questionId, sortOrder])
+  @@map("answer_options")
+}
+
+model QuizAttempt {
+  id             String        @id @default(uuid()) @db.Uuid
+  quizId         String        @map("quiz_id") @db.Uuid
+  userId         String?       @map("user_id") @db.Uuid
+  guestSessionId String?       @map("guest_session_id")
+  tokenHash      String        @map("token_hash")
+  status         AttemptStatus @default(in_progress)
+  startedAt      DateTime      @default(now()) @map("started_at") @db.Timestamptz(3)
+  expiresAt      DateTime      @map("expires_at") @db.Timestamptz(3)
+  submittedAt    DateTime?     @map("submitted_at") @db.Timestamptz(3)
+  scorePoints    Int?          @map("score_points")
+  maximumPoints  Int?          @map("maximum_points")
+  percentage     Decimal?      @db.Decimal(5, 2)
+  correctCount   Int?          @map("correct_count")
+  totalQuestions Int?          @map("total_questions")
+  elapsedSeconds Int?          @map("elapsed_seconds")
+  quiz           Quiz          @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  questions      QuizAttemptQuestion[]
+
+  @@index([quizId, status])
+  @@index([guestSessionId, quizId])
+  @@index([startedAt])
+  @@map("quiz_attempts")
+}
+
+model QuizAttemptQuestion {
+  id         String             @id @default(uuid()) @db.Uuid
+  attemptId  String             @map("attempt_id") @db.Uuid
+  questionId String             @map("question_id") @db.Uuid
+  position   Int
+  attempt    QuizAttempt        @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question   Question           @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answer     QuizAttemptAnswer?
+
+  @@unique([attemptId, questionId])
+  @@unique([attemptId, position])
+  @@map("quiz_attempt_questions")
+}
+
+model QuizAttemptAnswer {
+  id                String                    @id @default(uuid()) @db.Uuid
+  attemptQuestionId String                    @unique @map("attempt_question_id") @db.Uuid
+  isCorrect         Boolean                   @map("is_correct")
+  pointsAwarded     Int                       @map("points_awarded")
+  answeredAt        DateTime                  @default(now()) @map("answered_at") @db.Timestamptz(3)
+  attemptQuestion   QuizAttemptQuestion       @relation(fields: [attemptQuestionId], references: [id], onDelete: Cascade)
+  selectedOptions   QuizAttemptAnswerOption[]
+
+  @@map("quiz_attempt_answers")
+}
+
+model QuizAttemptAnswerOption {
+  answerId String            @map("answer_id") @db.Uuid
+  optionId String            @map("option_id") @db.Uuid
+  answer   QuizAttemptAnswer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  option   AnswerOption      @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@id([answerId, optionId])
+  @@map("quiz_attempt_answer_options")
+}
+
+// ───────────────────────────── CMS ──────────────────────────────
+
+model Page {
+  id             String        @id @default(uuid()) @db.Uuid
+  slug           String        @unique
+  title          String
+  pageType       String        @default("standard") @map("page_type")
+  status         ContentStatus @default(draft)
+  seoTitle       String?       @map("seo_title")
+  seoDescription String?       @map("seo_description")
+  publishedAt    DateTime?     @map("published_at") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sections       PageSection[]
+
+  @@index([status])
+  @@map("pages")
+}
+
+model PageSection {
+  id          String   @id @default(uuid()) @db.Uuid
+  pageId      String   @map("page_id") @db.Uuid
+  sectionKey  String   @map("section_key")
+  position    Int      @default(0)
+  contentJson Json     @default("{}") @map("content_json")
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  page        Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, position])
+  @@map("page_sections")
+}
+
+model NavigationItem {
+  id         String           @id @default(uuid()) @db.Uuid
+  parentId   String?          @map("parent_id") @db.Uuid
+  label      String
+  href       String
+  location   NavLocation      @default(header)
+  sortOrder  Int              @default(0) @map("sort_order")
+  isExternal Boolean          @default(false) @map("is_external")
+  isEnabled  Boolean          @default(true) @map("is_enabled")
+  parent     NavigationItem?  @relation("NavHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children   NavigationItem[] @relation("NavHierarchy")
+
+  @@index([location, sortOrder])
+  @@map("navigation_items")
+}
+
+model SiteSetting {
+  key       String   @id
+  value     Json
+  isPublic  Boolean  @default(true) @map("is_public")
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("site_settings")
+}
+
+// ─────────────────────────── Articles ───────────────────────────
+
+model Article {
+  id             String        @id @default(uuid()) @db.Uuid
+  slug           String        @unique
+  title          String
+  kind           ArticleKind   @default(article)
+  summary        String?
+  contentMd      String?       @map("content_md")
+  coverMediaId   String?       @map("cover_media_id") @db.Uuid
+  tags           String[]      @default([])
+  status         ContentStatus @default(draft)
+  isFeatured     Boolean       @default(false) @map("is_featured")
+  seoTitle       String?       @map("seo_title")
+  seoDescription String?       @map("seo_description")
+  authorId       String?       @map("author_id") @db.Uuid
+  publishedAt    DateTime?     @map("published_at") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  author         User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  coverMedia     MediaAsset?   @relation(fields: [coverMediaId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+  @@index([kind, status])
+  @@map("articles")
+}
+
+// ─────────────────────── Document library ───────────────────────
+
+/** Openly shared PDFs (e.g. the Rocket Science library). The file itself lives in media_assets. */
+model Document {
+  id             String         @id @default(uuid()) @db.Uuid
+  collection     String         @default("rocket-science")
+  slug           String         @unique
+  title          String
+  summary        String?
+  descriptionMd  String?        @map("description_md")
+  topic          String?
+  level          QuizDifficulty @default(beginner)
+  authors        String?
+  publisher      String?
+  publishedYear  Int?           @map("published_year")
+  license        String?
+  sourceUrl      String?        @map("source_url")
+  tags           String[]       @default([])
+  fileMediaId    String         @map("file_media_id") @db.Uuid
+  coverMediaId   String?        @map("cover_media_id") @db.Uuid
+  downloadCount  Int            @default(0) @map("download_count")
+  seoTitle       String?        @map("seo_title")
+  seoDescription String?        @map("seo_description")
+  status         ContentStatus  @default(draft)
+  isFeatured     Boolean        @default(false) @map("is_featured")
+  sortOrder      Int            @default(0) @map("sort_order")
+  publishedAt    DateTime?      @map("published_at") @db.Timestamptz(3)
+  createdBy      String?        @map("created_by") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  file           MediaAsset     @relation("DocumentFile", fields: [fileMediaId], references: [id], onDelete: Restrict)
+  coverMedia     MediaAsset?    @relation("DocumentCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  creator        User?          @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([collection, status, sortOrder])
+  @@index([topic])
+  @@map("documents")
+}
+
+// ────────────────────────── Integrations ─────────────────────────
+
+/** Server-only configuration for external services (e.g. Cloudflare R2). Secrets are stored encrypted. */
+model IntegrationSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("integration_settings")
+}
+
+// ──────────────────────────── System ────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  beforeData Json?    @map("before_data")
+  afterData  Json?    @map("after_data")
+  requestId  String?  @map("request_id")
+  ipHash     String?  @map("ip_hash")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

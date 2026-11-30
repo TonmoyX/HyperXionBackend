@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+storage
+coverage
+*.tsbuildinfo
+storage-test
+storage-test-r2
