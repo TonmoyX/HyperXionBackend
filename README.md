@@ -18,6 +18,7 @@ createdb hyperxion_test        # used only by the e2e tests
 # 2. Configure
 cp .env.example .env
 #   DATABASE_URL=postgresql://USER@localhost:5432/hyperxion?schema=public
+#   DIRECT_URL=<same as DATABASE_URL for a local database>
 #   SESSION_SECRET=<64 random chars>   node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 #   REVALIDATE_SECRET=<random>         (same value in FrontHyp/.env.local)
 #   ADMIN_BOOTSTRAP_EMAIL / ADMIN_BOOTSTRAP_PASSWORD
@@ -54,6 +55,22 @@ API: http://localhost:4000/api/v1 · OpenAPI docs: http://localhost:4000/api/doc
 Schema: `prisma/schema.prisma`; migrations: `prisma/migrations/`. Details in [docs/database-schema.md](docs/database-schema.md).
 
 Backups: schedule a daily `pg_dump --format=custom "$DATABASE_URL" -f hyperxion-$(date +%F).dump`, keep copies off the server, and test `pg_restore` into a scratch database periodically.
+
+## Cloudflare Postgres (production database)
+
+Cloudflare's Postgres is PlanetScale Postgres billed on your Cloudflare account. The API is a normal Node server, so it connects to it directly with a connection string. Hyperdrive is only needed for Cloudflare Workers.
+
+1. dash.cloudflare.com → Workers & Pages → Hyperdrive → **Create PlanetScale database**, engine **PostgreSQL**, region near the API server.
+2. In PlanetScale: **Connect** → branch `main` → **Create role** with admin/default permissions, so migrations can create tables, the `citext` extension and the audit trigger. Copy the host, username and password. The password is shown only once.
+3. In `.env`, use the same credentials with two ports:
+   ```
+   DATABASE_URL=postgresql://USERNAME:PASSWORD@HOST:6432/postgres?schema=public&sslmode=require&sslaccept=strict&pgbouncer=true&connection_limit=10
+   DIRECT_URL=postgresql://USERNAME:PASSWORD@HOST:5432/postgres?schema=public&sslmode=require&sslaccept=strict
+   ```
+   `6432` is the PgBouncer pool used by the running API. `5432` is the direct connection, which `prisma migrate` needs.
+4. `npx prisma migrate deploy && npm run db:seed && npm run admin:bootstrap`
+
+E2E tests never touch this database unless you point `TEST_DATABASE_URL` (and `TEST_DIRECT_URL`) at a separate PlanetScale branch.
 
 ## Cloudflare R2 (media + backups)
 

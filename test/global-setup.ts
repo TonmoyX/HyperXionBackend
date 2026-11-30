@@ -9,7 +9,9 @@ export default function globalSetup() {
   config();
   const url = testDatabaseUrl();
   process.env.DATABASE_URL = url;
-  execSync('npx prisma migrate deploy', { stdio: 'inherit', env: { ...process.env, DATABASE_URL: url } });
+  // DIRECT_URL must point at the test database too, or migrations would run against the dev database.
+  const directUrl = process.env.TEST_DIRECT_URL || url;
+  execSync('npx prisma migrate deploy', { stdio: 'inherit', env: { ...process.env, DATABASE_URL: url, DIRECT_URL: directUrl } });
 }
 
 export function testDatabaseUrl(): string {
