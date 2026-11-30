@@ -303,10 +303,7 @@ export const SPACECRAFT: {
 ];
 
 export const UNIVERSE_PAGES = [
-  {
-    slug: 'universe', title: 'Universe', pageType: 'landing', seoDescription: 'Explore the Solar System, black holes, stars, comets and spacecraft.',
-    sections: [{ sectionKey: 'hero', contentJson: { eyebrow: 'Universe', title: 'Beyond our home planet', subtitle: 'From our own Solar System to supermassive black holes billions of light-years away — choose where to explore next.' } }],
-  },
+  { slug: 'solar-system', title: 'Solar System', pageType: 'landing', seoDescription: 'The Sun, the eight planets, dwarf planets and their moons.', sections: [{ sectionKey: 'hero', contentJson: { eyebrow: 'Solar System', title: 'Our cosmic neighbourhood', subtitle: 'One star, eight planets and countless smaller worlds. Select any body to explore its scientific profile.' } }] },
   { slug: 'black-holes', title: 'Black Holes', pageType: 'landing', seoDescription: 'Supermassive and stellar-mass black holes, with scientific data and sources.', sections: [{ sectionKey: 'hero', contentJson: { eyebrow: 'Black holes', title: 'Where light cannot escape', subtitle: 'Regions of space where gravity is so strong that nothing — not even light — can get out.' } }] },
   { slug: 'stars', title: 'Stars', pageType: 'landing', seoDescription: 'Famous stars beyond the Sun — distances, sizes and spectral types.', sections: [{ sectionKey: 'hero', contentJson: { eyebrow: 'Stars', title: 'Suns beyond our Sun', subtitle: 'Red dwarfs, blue supergiants and the brightest lights in our night sky.' } }] },
   { slug: 'galaxies', title: 'Galaxies', pageType: 'landing', seoDescription: 'Spiral, elliptical and irregular galaxies — distances, sizes and classifications.', sections: [{ sectionKey: 'hero', contentJson: { eyebrow: 'Galaxies', title: 'Islands of stars', subtitle: 'Vast systems of stars, gas, dust and dark matter — from our own Milky Way to giants millions of light-years away.' } }] },

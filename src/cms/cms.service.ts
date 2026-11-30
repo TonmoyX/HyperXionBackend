@@ -128,7 +128,7 @@ export class CmsService {
       const ids = new Set<string>();
       for (const s of page.sections) {
         const c = s.contentJson as Record<string, unknown>;
-        for (const k of ['backgroundMediaId', 'mediaId']) if (typeof c[k] === 'string') ids.add(c[k] as string);
+        for (const k of ['backgroundMediaId', 'imageMediaId', 'mediaId']) if (typeof c[k] === 'string') ids.add(c[k] as string);
       }
       const assets = ids.size ? await this.prisma.mediaAsset.findMany({ where: { id: { in: [...ids] } } }) : [];
       const map = new Map(assets.map((a) => [a.id, presentMedia(a)]));
@@ -145,6 +145,7 @@ export class CmsService {
           const c = { ...(s.contentJson as Record<string, unknown>) };
           if (typeof c.backgroundMediaId === 'string') c.backgroundMedia = map.get(c.backgroundMediaId) ?? null;
           if (typeof c.mediaId === 'string') c.media = map.get(c.mediaId) ?? null;
+          if (typeof c.imageMediaId === 'string') c.image = map.get(c.imageMediaId) ?? null;
           return { id: s.id, sectionKey: s.sectionKey, position: s.position, content: c };
         }),
       };
@@ -236,11 +237,16 @@ export class CmsService {
     return this.cache.wrap('public:site:settings', 300, async () => {
       const rows = await this.prisma.siteSetting.findMany({ where: { isPublic: true } });
       const values = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, Record<string, unknown>>;
-      const mediaIds = [values['site.seo']?.ogImageMediaId, values['site.identity']?.logoMediaId].filter((x): x is string => typeof x === 'string');
+      const mediaIds = [values['site.seo']?.ogImageMediaId, values['site.identity']?.logoMediaId, values['site.music']?.audioMediaId].filter((x): x is string => typeof x === 'string');
       const assets = mediaIds.length ? await this.prisma.mediaAsset.findMany({ where: { id: { in: mediaIds } } }) : [];
       const m = new Map(assets.map((a) => [a.id, presentMedia(a)]));
       if (values['site.seo']?.ogImageMediaId) values['site.seo'].ogImage = m.get(values['site.seo'].ogImageMediaId as string) ?? null;
       if (values['site.identity']?.logoMediaId) values['site.identity'].logo = m.get(values['site.identity'].logoMediaId as string) ?? null;
+      // Background music: only exposed when switched on and the file is ready.
+      if (values['site.music']) {
+        const audio = values['site.music'].enabled && values['site.music'].audioMediaId ? (m.get(values['site.music'].audioMediaId as string) ?? null) : null;
+        values['site.music'] = { ...values['site.music'], audio };
+      }
       return values;
     });
   }

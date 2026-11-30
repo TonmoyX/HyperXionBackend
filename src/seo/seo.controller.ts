@@ -24,14 +24,14 @@ export class SeoService {
         this.prisma.spacecraft.findMany({ where: publishedNow(), select: sel }),
         this.prisma.document.findMany({ where: { ...publishedNow(), collection: 'rocket-science' }, select: sel }),
       ]);
-      const STATIC_PAGE_ROUTES: Record<string, string> = { home: '/', about: '/about', explore: '/explore', contact: '/contact', privacy: '/privacy', terms: '/terms', discoveries: '/discoveries', universe: '/universe', 'black-holes': '/black-holes', stars: '/stars', galaxies: '/galaxies', comets: '/comets', spacecraft: '/spacecraft', 'rocket-science': '/rocket-science' };
+      const STATIC_PAGE_ROUTES: Record<string, string> = { home: '/', about: '/about', explore: '/explore', contact: '/contact', privacy: '/privacy', terms: '/terms', discoveries: '/discoveries', 'black-holes': '/black-holes', stars: '/stars', galaxies: '/galaxies', comets: '/comets', spacecraft: '/spacecraft', 'rocket-science': '/rocket-science' };
       return [
         ...pages.map((p) => ({ path: STATIC_PAGE_ROUTES[p.slug] ?? `/p/${p.slug}`, lastModified: p.updatedAt })),
         { path: '/solar-system', lastModified: bodies.reduce<Date | null>((m, b) => (!m || b.updatedAt > m ? b.updatedAt : m), null) },
         { path: '/missions', lastModified: null },
         { path: '/articles', lastModified: null },
         { path: '/quiz', lastModified: null },
-        ...['/universe', '/black-holes', '/stars', '/galaxies', '/comets', '/spacecraft', '/rocket-science'].map((path) => ({ path, lastModified: null })),
+        ...['/black-holes', '/stars', '/galaxies', '/comets', '/spacecraft', '/rocket-science'].map((path) => ({ path, lastModified: null })),
         ...bodies.map((b) => ({ path: `/celestial-bodies/${b.slug}`, lastModified: b.updatedAt })),
         ...missions.flatMap((m) => [
           { path: `/missions/${m.slug}`, lastModified: m.updatedAt },

@@ -12,7 +12,7 @@ const mediaId = z.string().uuid().nullable().optional();
 
 /** Structured CMS blocks. Unknown block types are rejected; no raw HTML/JS is accepted. */
 export const SECTION_SCHEMAS = {
-  hero: z.object({ eyebrow: text(80).optional(), title: text(160).min(1), subtitle: text(500).optional(), primaryCta: link.optional(), secondaryCta: link.optional(), backgroundMediaId: mediaId }),
+  hero: z.object({ eyebrow: text(80).optional(), title: text(160).min(1), subtitle: text(500).optional(), primaryCta: link.optional(), secondaryCta: link.optional(), backgroundMediaId: mediaId, imageMediaId: mediaId }),
   featured_bodies: z.object({ title: text(120).min(1), subtitle: text(400).optional(), limit }),
   featured_missions: z.object({ title: text(120).min(1), subtitle: text(400).optional(), limit }),
   latest_updates: z.object({ title: text(120).min(1), subtitle: text(400).optional(), limit }),
@@ -45,6 +45,7 @@ export const SETTING_SCHEMAS = {
   'site.announcement': z.object({ enabled: z.boolean(), message: text(300), href: href.optional(), tone: z.enum(['info', 'success', 'warning']).default('info') }),
   'site.seo': z.object({ defaultTitle: text(120).min(1), titleTemplate: text(120).optional(), defaultDescription: text(320).optional(), ogImageMediaId: mediaId, twitterHandle: text(40).optional() }),
   'site.footer': z.object({ text: text(500).optional(), copyright: text(200).optional() }),
+  'site.music': z.object({ enabled: z.boolean(), audioMediaId: mediaId, title: text(120).optional(), credit: text(200).optional(), volume: z.number().int().min(5).max(100).default(40) }),
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;

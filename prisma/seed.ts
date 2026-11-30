@@ -187,7 +187,6 @@ async function ensureFooterExplore() {
   if (exists) return;
   const parent = await prisma.navigationItem.create({ data: { label: 'Explore', href: '/explore', location: 'footer', sortOrder: 0 } });
   const links = [
-    { label: 'Universe', href: '/universe' },
     { label: 'Missions', href: '/missions' },
     { label: 'Discoveries', href: '/discoveries' },
     { label: 'Quiz', href: '/quiz' },
@@ -198,7 +197,7 @@ async function ensureFooterExplore() {
 
 /** Idempotently inserts a child into the Universe dropdown right after an existing sibling. */
 async function ensureMenuChild(label: string, href: string, afterHref: string) {
-  const parent = await prisma.navigationItem.findFirst({ where: { href: '/universe', location: 'header' } });
+  const parent = await prisma.navigationItem.findFirst({ where: { label: 'Universe', location: 'header', parentId: null } });
   if (!parent || (await prisma.navigationItem.findFirst({ where: { href, parentId: parent.id } }))) return;
   const after = await prisma.navigationItem.findFirst({ where: { href: afterHref, parentId: parent.id } });
   const pos = (after?.sortOrder ?? 0) + 1;
@@ -209,9 +208,9 @@ async function ensureMenuChild(label: string, href: string, afterHref: string) {
 
 /** Idempotently turns the flat "Solar System" link into a "Universe" dropdown. */
 async function ensureUniverseMenu() {
-  if (await prisma.navigationItem.findFirst({ where: { href: '/universe', location: 'header' } })) return;
+  if (await prisma.navigationItem.findFirst({ where: { label: 'Universe', location: 'header', parentId: null } })) return;
   const solar = await prisma.navigationItem.findFirst({ where: { href: '/solar-system', location: 'header', parentId: null } });
-  const parent = await prisma.navigationItem.create({ data: { label: 'Universe', href: '/universe', location: 'header', sortOrder: solar?.sortOrder ?? 2 } });
+  const parent = await prisma.navigationItem.create({ data: { label: 'Universe', href: '#', location: 'header', sortOrder: solar?.sortOrder ?? 2 } });
   for (const [i, item] of UNIVERSE_MENU.entries()) {
     if (item.href === '/solar-system' && solar) {
       await prisma.navigationItem.update({ where: { id: solar.id }, data: { parentId: parent.id, sortOrder: i + 1 } });

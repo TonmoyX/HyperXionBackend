@@ -119,6 +119,7 @@ enum MediaKind {
   image
   video
   document
+  audio
 
   @@map("media_kind")
 }

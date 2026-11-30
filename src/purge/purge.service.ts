@@ -147,7 +147,7 @@ export class PurgeService {
         if (pg.pageType === 'home' || pg.slug === 'home') throw AppError.invalidState('The homepage cannot be deleted.');
         const mediaIds = pg.sections.flatMap((s) => {
           const c = (s.contentJson ?? {}) as Record<string, unknown>;
-          return ['backgroundMediaId', 'mediaId'].map((k) => c[k]).filter((x): x is string => typeof x === 'string');
+          return ['backgroundMediaId', 'imageMediaId', 'mediaId'].map((k) => c[k]).filter((x): x is string => typeof x === 'string');
         });
         return { label: pg.title, domain: 'pages', slug: pg.slug, related: { sections: pg.sections.length }, mediaIds, remove: () => p.page.delete({ where: { id } }) };
       }

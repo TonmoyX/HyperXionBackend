@@ -45,8 +45,8 @@ export class UpdateMediaDto {
 export class MediaQueryDto extends ListQueryDto {
   @ApiPropertyOptional({ enum: ['image', 'video', 'document'] })
   @IsOptional()
-  @IsIn(['image', 'video', 'document'])
-  kind?: 'image' | 'video' | 'document';
+  @IsIn(['image', 'video', 'document', 'audio'])
+  kind?: 'image' | 'video' | 'document' | 'audio';
 
   @ApiPropertyOptional({ enum: ['pending', 'processing', 'ready', 'failed', 'archived'] })
   @IsOptional()
