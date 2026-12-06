@@ -1,5 +1,0 @@
-{
-  "name": "hyperxionbackend",
-  "main": "src/index.ts",          // আপনার আসল entry ফাইল
-  "compatibility_date": "2026-11-30"
-}
