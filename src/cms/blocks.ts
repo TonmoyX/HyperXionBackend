@@ -43,7 +43,7 @@ export const SETTING_SCHEMAS = {
   'site.contact': z.object({ email: z.string().email().optional(), phone: text(40).optional(), address: text(300).optional() }),
   'site.social': z.object({ links: z.array(link).max(12) }),
   'site.announcement': z.object({ enabled: z.boolean(), message: text(300), href: href.optional(), tone: z.enum(['info', 'success', 'warning']).default('info') }),
-  'site.seo': z.object({ defaultTitle: text(120).min(1), titleTemplate: text(120).optional(), defaultDescription: text(320).optional(), ogImageMediaId: mediaId, twitterHandle: text(40).optional() }),
+  'site.seo': z.object({ defaultTitle: text(120).min(1), titleTemplate: text(120).optional(), defaultDescription: text(320).optional(), ogImageMediaId: mediaId, twitterHandle: text(40).optional(), googleVerification: text(120).optional(), bingVerification: text(120).optional() }),
   'site.footer': z.object({ text: text(500).optional(), copyright: text(200).optional() }),
   'site.music': z.object({ enabled: z.boolean(), audioMediaId: mediaId, title: text(120).optional(), credit: text(200).optional(), volume: z.number().int().min(5).max(100).default(40) }),
 } as const;

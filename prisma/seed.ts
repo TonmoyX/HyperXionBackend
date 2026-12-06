@@ -5,6 +5,7 @@ import { ensureRbac } from '../src/cli/rbac';
 import { hashPassword } from '../src/auth/password';
 import { BODIES } from './seed-data/bodies';
 import { ARTICLES, MISSIONS, NAVIGATION, PAGES, QUIZZES, QUIZ_CATEGORIES, SETTINGS } from './seed-data/content';
+import { applyContentCopy } from './content-refresh';
 import { DOCUMENTS, HOST_GALAXIES, SPACECRAFT, UNIVERSE_BODIES, UNIVERSE_MENU, UNIVERSE_PAGES } from './seed-data/universe';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -151,6 +152,7 @@ async function main() {
   console.log(`✓ ${SPACECRAFT.length} spacecraft`);
 
   await seedDocuments(adminId);
+  console.log(`✓ reader-facing copy applied (${await applyContentCopy(prisma)} records)`);
 }
 
 /** Stores the bundled PDFs through the configured storage provider (local, S3 or R2) and publishes them. */

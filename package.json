@@ -20,7 +20,8 @@
     "lint": "tsc --noEmit -p tsconfig.json"
   },
   "prisma": {
-    "seed": "ts-node --transpile-only prisma/seed.ts"
+    "seed": "ts-node --transpile-only prisma/seed.ts",
+    "content:refresh": "ts-node --transpile-only prisma/content-refresh.ts"
   },
   "engines": {
     "node": ">=20"

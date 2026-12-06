@@ -18,25 +18,27 @@ export class SeoService {
       const [pages, bodies, missions, articles, quizzes, craft, docs] = await Promise.all([
         this.prisma.page.findMany({ where: publishedNow(), select: { ...sel, pageType: true } }),
         this.prisma.celestialBody.findMany({ where: publishedNow(), select: sel }),
-        this.prisma.mission.findMany({ where: missionPublishedNow(), select: sel }),
+        this.prisma.mission.findMany({ where: missionPublishedNow(), select: { ...sel, _count: { select: { updates: { where: publishedNow() }, roadmap: { where: { isPublic: true } } } } } }),
         this.prisma.article.findMany({ where: publishedNow(), select: { ...sel, kind: true } }),
         this.prisma.quiz.findMany({ where: publishedNow(), select: sel }),
         this.prisma.spacecraft.findMany({ where: publishedNow(), select: sel }),
         this.prisma.document.findMany({ where: { ...publishedNow(), collection: 'rocket-science' }, select: sel }),
       ]);
-      const STATIC_PAGE_ROUTES: Record<string, string> = { home: '/', about: '/about', explore: '/explore', contact: '/contact', privacy: '/privacy', terms: '/terms', discoveries: '/discoveries', 'black-holes': '/black-holes', stars: '/stars', galaxies: '/galaxies', comets: '/comets', spacecraft: '/spacecraft', 'rocket-science': '/rocket-science' };
+      const STATIC_PAGE_ROUTES: Record<string, string> = { home: '/', about: '/about', explore: '/explore', contact: '/contact', privacy: '/privacy', terms: '/terms', discoveries: '/discoveries', 'black-holes': '/black-holes', stars: '/stars', galaxies: '/galaxies', comets: '/comets', spacecraft: '/spacecraft', 'rocket-science': '/rocket-science', 'solar-system': '/solar-system', missions: '/missions', articles: '/articles', quiz: '/quiz' };
       return [
         ...pages.map((p) => ({ path: STATIC_PAGE_ROUTES[p.slug] ?? `/p/${p.slug}`, lastModified: p.updatedAt })),
         { path: '/solar-system', lastModified: bodies.reduce<Date | null>((m, b) => (!m || b.updatedAt > m ? b.updatedAt : m), null) },
         { path: '/missions', lastModified: null },
         { path: '/articles', lastModified: null },
         { path: '/quiz', lastModified: null },
+        { path: '/discoveries', lastModified: null },
         ...['/black-holes', '/stars', '/galaxies', '/comets', '/spacecraft', '/rocket-science'].map((path) => ({ path, lastModified: null })),
         ...bodies.map((b) => ({ path: `/celestial-bodies/${b.slug}`, lastModified: b.updatedAt })),
+        // Sub-pages are listed only when they have something on them; empty pages are thin content.
         ...missions.flatMap((m) => [
           { path: `/missions/${m.slug}`, lastModified: m.updatedAt },
-          { path: `/missions/${m.slug}/updates`, lastModified: m.updatedAt },
-          { path: `/missions/${m.slug}/roadmap`, lastModified: m.updatedAt },
+          ...(m._count.updates ? [{ path: `/missions/${m.slug}/updates`, lastModified: m.updatedAt }] : []),
+          ...(m._count.roadmap ? [{ path: `/missions/${m.slug}/roadmap`, lastModified: m.updatedAt }] : []),
         ]),
         ...articles.map((a) => ({ path: `/articles/${a.slug}`, lastModified: a.updatedAt })),
         ...quizzes.map((q) => ({ path: `/quiz/${q.slug}`, lastModified: q.updatedAt })),
