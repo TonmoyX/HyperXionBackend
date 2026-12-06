@@ -3,8 +3,8 @@ dist
 .env
 .env.*
 !.env.example
-storage
+/storage
 coverage
 *.tsbuildinfo
-storage-test
-storage-test-r2
+/storage-test
+/storage-test-r2
